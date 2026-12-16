@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111111">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Lifts">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Lifts</title>
+<style>
+:root{--bg:#111;--card:#1c1c1c;--line:#2e2e2e;--ink:#f3f3f3;--mut:#9a9a9a;--acc:#ff5a1f;--ok:#2fbf71;--bad:#ff4d4d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding-bottom:84px}
+main{max-width:640px;margin:0 auto;padding:16px 14px calc(16px + env(safe-area-inset-bottom))}
+h1{font-size:26px;margin:4px 0 14px}h2{font-size:19px;margin:22px 0 10px}
+.mut{color:var(--mut);font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:0 0 12px}
+button,.btn{font:inherit;font-weight:600;border:0;border-radius:12px;padding:12px 16px;min-height:48px;background:#2a2a2a;color:var(--ink);cursor:pointer}
+button.acc{background:var(--acc);color:#fff}button.ok{background:var(--ok);color:#06210f}button.ghost{background:none;color:var(--mut);padding:8px 10px;min-height:40px}
+button.small{min-height:40px;padding:8px 12px;font-size:15px}
+input,textarea{font:inherit;color:var(--ink);background:#0b0b0b;border:1px solid var(--line);border-radius:10px;padding:10px;width:100%}
+textarea{min-height:120px;font-family:ui-monospace,Menlo,monospace;font-size:15px}
+input:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.row{display:flex;gap:8px;align-items:center}.grow{flex:1}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#0b0b0b;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav a{flex:1;text-align:center;padding:14px 0;color:var(--mut);text-decoration:none;font-weight:600}nav a.on{color:var(--acc)}
+.day{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px;border-radius:12px;background:#151515;margin:6px 0;cursor:pointer;border:1px solid var(--line)}
+.day.next{border-color:var(--acc)}.day.done{opacity:.55}
+.tag{font-size:12px;font-weight:700;padding:3px 8px;border-radius:999px;background:#2a2a2a;color:var(--mut);white-space:nowrap}.tag.acc{background:var(--acc);color:#fff}.tag.ok{background:var(--ok);color:#06210f}
+.ex h3{margin:0;font-size:20px}
+.set{display:grid;grid-template-columns:2.2em minmax(0,1fr) minmax(0,.8fr) auto;gap:8px;align-items:center;margin-top:8px}
+.set .n{color:var(--mut);font-weight:700;text-align:center}
+.set.done .v{font-weight:700;font-size:18px}
+.set input{text-align:center;font-size:19px;font-weight:700;padding:10px 4px}
+.lab{font-size:11px;color:var(--mut);text-align:center;margin-top:-4px}
+.target{color:var(--acc);font-weight:700}
+.best{color:var(--ok);font-weight:700}
+.err{color:var(--bad);font-size:14px}
+.pv{font-size:14px;color:var(--mut);margin-top:6px}.pv b{color:var(--ink)}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:0 0 14px}
+.wd{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 3px;min-height:104px;text-align:center;font-weight:400;display:flex;flex-direction:column;align-items:stretch}.wd.sel{background:#333}
+.wd.today{border-color:var(--acc)}.wd small{display:block;font-size:12px;color:var(--mut)}.wd.today small{color:var(--acc);font-weight:700}.wd b{display:block;margin-bottom:5px}
+.pill{display:block;width:100%;min-height:30px;padding:5px 1px;margin-top:3px;border-radius:7px;font-size:11px;line-height:1.2;font-weight:700;background:var(--acc);color:#1a0800;overflow-wrap:anywhere;hyphens:auto}
+.pill.ok{background:var(--ok);color:#06210f}.pill.missed{background:#2a2a2a;color:var(--mut)}
+.plan{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:6px 0}.plan.today{border-color:var(--acc)}
+.seg{display:flex;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:3px}
+.seg button{background:none;color:var(--mut);min-height:40px;padding:6px 14px;font-size:15px;border-radius:9px}.seg button[aria-pressed=true]{background:var(--acc);color:#1a0800}
+.month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:0 0 14px}.month small{text-align:center;font-size:12px;color:var(--mut)}
+.md{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:5px 2px;min-height:54px;font-size:15px;display:flex;flex-direction:column;align-items:center;gap:4px}
+.md.out{opacity:.4}.md.today{border-color:var(--acc);color:var(--acc)}.md.sel{background:#333}
+.dots{display:flex;flex-wrap:wrap;justify-content:center;gap:3px}.dot{width:15px;height:15px;border-radius:50%;background:var(--acc);font-size:11px;line-height:15px;font-weight:800;color:#06210f}.dot.ok{background:var(--ok)}.dot.missed{background:none;border:2px solid var(--mut)}
+select{font:inherit;font-size:15px;color:var(--ink);background:#0b0b0b;border:1px solid var(--line);border-radius:10px;padding:8px;min-height:40px}
+summary{cursor:pointer;color:var(--mut);padding:12px 0;font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:15px}td{padding:8px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+svg text{fill:var(--mut);font-size:11px}
+.toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:#333;padding:10px 16px;border-radius:999px;font-size:15px;opacity:0;transition:opacity .2s;pointer-events:none}.toast.on{opacity:1}
+input,select,textarea{font-size:16px}
+#notice{max-width:640px;margin:0 auto;padding:14px 14px 0}#notice:empty{display:none}
+</style>
+</head>
+<body>
+<div id="notice"></div>
+<main id="app"></main>
+<nav><a href="#/" data-t="train">Train</a><a href="#/programs" data-t="program">Program</a><a href="#/history" data-t="history">History</a></nav>
+<div class="toast" id="toast"></div>
+<script>
+// The server's app.py, ported to run inside the page. `data` is one plain object
+// holding every table; the page keeps it in the phone's IndexedDB.
+const Engine = (() => {
+  const NSCA = {1:1, 2:.95, 3:.93, 4:.9, 5:.87, 6:.85, 7:.83, 8:.8, 9:.77, 10:.75, 11:.7, 12:.67, 13:.66, 14:.655, 15:.65};
+  const TABLES = ['exercise', 'program', 'week', 'day', 'session', 'lift'];
+  const empty = () => ({exercise: [], program: [], week: [], day: [], session: [], lift: [], setting: {round: 2.5, last_backup: null}});
+  const fail = m => { throw new Error(m); };
+  const utc = iso => new Date(iso + 'T00:00Z');
+  const iso = d => d.toISOString().slice(0, 10);
+  const plus = (d, n) => { const x = utc(d); x.setUTCDate(x.getUTCDate() + n); return iso(x); };
+  const gap = (a, b) => Math.round((utc(a) - utc(b)) / 864e5);
+  const monday = d => plus(d, -((utc(d).getUTCDay() + 6) % 7));
+  const isDate = s => typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s) && !isNaN(utc(s)) && iso(utc(s)) === s;
+  const dateArg = s => isDate(s) ? s : fail('Not a valid date');
+  const num = v => { const n = Number(String(v ?? '').trim().replace(',', '.') || NaN); return isFinite(n) ? n : fail('Enter a number'); };
+  const whole = v => Math.trunc(num(v));
+  const squash = s => String(s).split(/\s+/).filter(Boolean).join(' ');
+  const trim = (s, chars) => { let a = 0, b = s.length; while (a < b && chars.includes(s[a])) a++; while (b > a && chars.includes(s[b - 1])) b--; return s.slice(a, b); };
+  const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+  const by = (...keys) => (a, b) => { for (const k of keys) { const r = k(a, b); if (r) return r; } return 0; };
+  const cmp = (x, y) => x < y ? -1 : x > y ? 1 : 0;
+  const newest = by((a, b) => cmp(b.date, a.date), (a, b) => b.id - a.id);
+  const add = (t, row) => { row = {id: t.reduce((m, r) => Math.max(m, r.id), 0) + 1, ...row}; t.push(row); return row; };
+  const e1rm = (w, r) => r < 1 || r > 15 || w <= 0 ? null : w / NSCA[r];
+  const even = x => { const f = Math.floor(x), d = x - f; return d < .5 ? f : d > .5 ? f + 1 : f % 2 ? f + 1 : f; };
+  const roundTo = (x, step) => Math.round(even(x / step) * step * 100) / 100;
+
+  function parsePlan(text) {
+    const items = [], errors = [];
+    String(text).split(/\r?\n/).forEach((raw, i) => {
+      const line = raw.trim();
+      if (!line || line.startsWith('#')) return;
+      const seg = /(\d+)\s*[x×*]\s*(\d+)\s*(?:@\s*)?(?:(\d+(?:\.\d+)?)\s*%|(\d+(?:\.\d+)?)\s*kg)?/gi;
+      const all = [...line.matchAll(seg)];
+      if (!all.length) return errors.push(`Line ${i + 1}: no sets x reps found (e.g. 'Squat 4x4 @80%')`);
+      const name = trim(line.slice(0, all[0].index), ' -:,');
+      if (!name) return errors.push(`Line ${i + 1}: exercise name missing`);
+      items.push({name, blocks: all.map(m => ({sets: +m[1], reps: +m[2], pct: m[3] ? +m[3] : null, kg: m[4] ? +m[4] : null}))});
+    });
+    return {items, errors};
+  }
+  const shiftPct = (text, delta) => delta ? text.replace(/(\d+(?:\.\d+)?)\s*%/g, (_, v) => +(+v + delta).toPrecision(6) + '%') : text;
+
+  // ---------- one request against the data, same paths and answers as the server ----------
+  function run(db, method, path, b, today) {
+    b = b || {};
+    const parts = path.split('/').filter(Boolean), [p0, , sub = ''] = parts, id = +parts[1];
+    const get = (t, i) => db[t].find(r => r.id === i);
+    const liftsOf = (sid, ex) => db.lift.filter(l => l.session_id === sid && (ex == null || l.exercise_id === ex)).sort((a, c) => a.id - c.id);
+    const weeksOf = pid => db.week.filter(w => w.program_id === pid).sort((a, c) => a.num - c.num);
+    const daysOf = wid => db.day.filter(d => d.week_id === wid).sort((a, c) => a.num - c.num);
+
+    const exerciseId = name => {
+      name = trim(squash(name), ' -:');
+      if (!name) fail('Exercise name missing');
+      return (db.exercise.find(e => same(e.name, name)) || add(db.exercise, {name, start_max: null})).id;
+    };
+    const bestMax = (ex, except) => {
+      let best = null;
+      for (const l of db.lift) if (l.exercise_id === ex && l.session_id !== except) {
+        const e = e1rm(l.weight, l.reps);
+        if (e && (best == null || e > best)) best = e;
+      }
+      const start = get('exercise', ex)?.start_max;
+      return start ? Math.max(best || 0, start) : best;
+    };
+    const lastTime = (ex, except) => {
+      const ids = new Set(db.lift.filter(l => l.exercise_id === ex).map(l => l.session_id));
+      const s = db.session.filter(x => ids.has(x.id) && x.id !== except).sort(newest)[0];
+      return s ? {date: s.date, sets: liftsOf(s.id, ex).map(l => ({weight: l.weight, reps: l.reps}))} : null;
+    };
+    const sessionView = sid => {
+      const s = get('session', sid);
+      if (!s) return null;
+      const step = db.setting.round, d = get('day', s.day_id);
+      let plan = [], label = 'Free session';
+      if (d) {
+        const w = get('week', d.week_id);
+        label = `${get('program', w.program_id).name} · Week ${w.num} · Day ${d.num}` + (d.name ? ` · ${d.name}` : '');
+        plan = parsePlan(d.plan).items;
+      }
+      const planned = new Map(), logged = new Map();
+      for (const it of plan) { const ex = exerciseId(it.name); planned.set(ex, [...(planned.get(ex) || []), ...it.blocks]); }
+      for (const l of liftsOf(sid)) logged.set(l.exercise_id, [...(logged.get(l.exercise_id) || []), {id: l.id, weight: l.weight, reps: l.reps, e1rm: e1rm(l.weight, l.reps)}]);
+      const exercises = [...new Set([...planned.keys(), ...logged.keys()])].map(ex => {
+        const max = bestMax(ex, sid), last = lastTime(ex, sid), now = bestMax(ex), targets = [];
+        for (const k of planned.get(ex) || []) {
+          let kg = k.kg;
+          if (k.pct != null && max) kg = roundTo(max * k.pct / 100, step);
+          else if (kg == null && k.pct == null && last) kg = Math.max(...last.sets.map(x => x.weight));
+          for (let i = 0; i < k.sets; i++) targets.push({reps: k.reps, pct: k.pct, kg});
+        }
+        return {exercise_id: ex, name: get('exercise', ex).name, max, new_max: now && (!max || now > max + .01) ? now : null, targets, logged: logged.get(ex) || [], last};
+      });
+      return {id: sid, date: s.date, finished: !!s.finished, day_id: s.day_id, label, exercises, round: step};
+    };
+    const programView = pid => {
+      const p = get('program', pid);
+      if (!p) return null;
+      return {id: p.id, name: p.name, active: !!p.active, start: p.start, weeks: weeksOf(pid).map(w => ({
+        id: w.id, num: w.num, monday: plus(p.start, 7 * (w.num - 1)),
+        days: daysOf(w.id).map(d => {
+          const done = db.session.filter(s => s.day_id === d.id && s.finished).sort((a, c) => cmp(c.date, a.date) || a.id - c.id)[0];
+          return {id: d.id, num: d.num, name: d.name, plan: d.plan, weekday: d.weekday, moved: d.moved, ...parsePlan(d.plan), done: done ? {id: done.id, date: done.date} : null};
+        })}))};
+    };
+    const active = () => { const p = db.program.find(x => x.active); return p ? programView(p.id) : null; };
+    const trainedSessions = () => {
+      const has = new Set(db.lift.map(l => l.session_id));
+      return db.session.filter(s => s.finished || has.has(s.id)).sort(by((a, c) => c.finished - a.finished, newest))
+        .map(s => ({id: s.id, date: s.date, finished: s.finished, day_id: s.day_id}));
+    };
+    const calendarWeek = (prog, on, trained) => {
+      const mon = monday(on), week = prog && prog.weeks.find(w => w.monday === mon), days = [], extra = [], used = new Set();
+      for (const d of week ? week.days : []) {
+        const session = trained.find(s => s.day_id === d.id) || null;
+        if (!d.items.length && !d.name && !session) continue;
+        let at = d.moved == null ? d.weekday : d.moved < 0 ? null : d.moved;
+        if (session) {
+          used.add(session.id);
+          const off = gap(session.date, mon);
+          if (off >= 0 && off <= 6) at = off;
+        }
+        days.push({...d, at, session});
+      }
+      for (const s of trained) {
+        const off = gap(s.date, mon);
+        if (used.has(s.id) || off < 0 || off > 6) continue;
+        const d = get('day', s.day_id);
+        extra.push({at: off, session: s, lifts: [...new Set(liftsOf(s.id).map(l => l.exercise_id))].map(e => get('exercise', e).name),
+          title: d ? `${d.name || 'Day ' + d.num} (week ${get('week', d.week_id).num})` : 'Free session'});
+      }
+      return {monday: mon, num: week ? week.num : null, days, extra};
+    };
+    const calendarMonth = (prog, first) => {
+      const items = [], trained = trainedSessions();
+      let mon = monday(first);
+      for (; mon < first || mon.slice(0, 7) === first.slice(0, 7); mon = plus(mon, 7)) {
+        const w = calendarWeek(prog, mon, trained);
+        for (const x of [...w.days, ...w.extra]) {
+          if (x.session) { const off = gap(x.session.date, mon); if (off < 0 || off > 6) continue; }
+          items.push({...x, monday: mon, week: w.num});
+        }
+      }
+      return {today, month: first.slice(0, 7), first: monday(first), weeks: gap(mon, monday(first)) / 7, items};
+    };
+    const stampToday = sid => {
+      const s = get('session', sid);
+      if (s && s.day_id != null && !s.finished && !db.lift.some(l => l.session_id === sid)) s.date = today;
+    };
+    const dropDays = ids => {
+      db.day = db.day.filter(d => !ids.has(d.id));
+      for (const s of db.session) if (ids.has(s.day_id)) s.day_id = null;
+    };
+    const dropWeeks = ids => {
+      dropDays(new Set(db.day.filter(d => ids.has(d.week_id)).map(d => d.id)));
+      db.week = db.week.filter(w => !ids.has(w.id));
+    };
+    const weekdayValue = (v, low) => { v = whole(v); return v >= low && v <= 6 ? v : fail('Day must be Monday to Sunday'); };
+    const newDay = (week_id, n, name = '', plan = '', weekday = null) => add(db.day, {week_id, num: n, name, plan, weekday, moved: null});
+    const nextNum = rows => rows.reduce((m, r) => Math.max(m, r.num), 0) + 1;
+
+    if (p0 === 'home') {
+      const program = active();
+      return {program, week: calendarWeek(program, today, trainedSessions()), today,
+        programs: db.program.map(p => ({id: p.id, name: p.name, active: p.active})).sort((a, c) => c.id - a.id),
+        open_sessions: db.session.filter(s => !s.finished).sort((a, c) => c.id - a.id).slice(0, 5).map(s => ({id: s.id, date: s.date}))};
+    }
+    if (p0 === 'month') return calendarMonth(active(), dateArg(parts[1] + '-01'));
+    if (p0 === 'settings') {
+      if (method === 'PUT') {
+        if ('round' in b) { const step = num(b.round); if (step <= 0) fail('Rounding must be above 0'); db.setting.round = step; }
+        if ('last_backup' in b) db.setting.last_backup = dateArg(b.last_backup);
+      }
+      const t = trainedSessions();
+      return {...db.setting, today, sessions: t.length, first: t.reduce((m, s) => !m || s.date < m ? s.date : m, null)};
+    }
+    if (p0 === 'programs') {
+      if (method === 'POST') {
+        const p = add(db.program, {name: (b.name || '').trim() || 'New program', active: db.program.some(x => x.active) ? 0 : 1, start: monday(today)});
+        newDay(add(db.week, {program_id: p.id, num: 1}).id, 1);
+        return programView(p.id);
+      }
+      return db.program.map(p => ({id: p.id, name: p.name, active: p.active})).sort((a, c) => c.id - a.id);
+    }
+    if (p0 === 'program') {
+      const p = get('program', id);
+      if (!p) return method === 'DELETE' ? {ok: true} : null;
+      if (method === 'PUT' && !sub) {
+        if ('name' in b) p.name = b.name.trim() || 'Program';
+        if (b.start) p.start = monday(dateArg(b.start));
+        if (b.active) {
+          const days = new Set(weeksOf(id).flatMap(w => daysOf(w.id)).map(d => d.id));
+          if (p.start < monday(today) && !db.session.some(s => days.has(s.day_id))) p.start = monday(today);
+          for (const x of db.program) x.active = x.id === id ? 1 : 0;
+        }
+      }
+      if (method === 'DELETE' && !sub) {
+        dropWeeks(new Set(weeksOf(id).map(w => w.id)));
+        db.program = db.program.filter(x => x.id !== id);
+        return {ok: true};
+      }
+      if (sub === 'week' && method === 'POST') {
+        const src = b.copy_week_id ? daysOf(b.copy_week_id) : null;
+        const w = add(db.week, {program_id: id, num: nextNum(weeksOf(id))});
+        if (src) for (const d of src) newDay(w.id, d.num, d.name, shiftPct(d.plan, +b.pct_delta || 0), d.weekday);
+        else newDay(w.id, 1);
+      }
+      return programView(id);
+    }
+    if (p0 === 'week') {
+      const w = get('week', id);
+      if (!w) return null;
+      if (method === 'DELETE') {
+        const p = get('program', w.program_id);
+        if (plus(p.start, 7 * (w.num - 1)) < monday(today)) p.start = plus(p.start, 7);
+        dropWeeks(new Set([id]));
+        weeksOf(p.id).forEach((x, i) => { x.num = i + 1; });
+      } else if (sub === 'day') newDay(id, nextNum(daysOf(id)));
+      return programView(w.program_id);
+    }
+    if (p0 === 'day') {
+      const d = get('day', id);
+      if (!d) return null;
+      if (method === 'PUT') {
+        const plan = b.plan ?? d.plan, parsed = parsePlan(plan);
+        for (const it of parsed.items) exerciseId(it.name);
+        d.plan = plan; d.name = b.name ?? d.name;
+        if ('weekday' in b) { d.weekday = b.weekday == null ? null : weekdayValue(b.weekday, 0); d.moved = null; }
+        else if ('moved' in b) { const mv = weekdayValue(b.moved, -1); d.moved = mv === (d.weekday ?? -1) ? null : mv; }
+        return parsed;
+      }
+      if (method === 'DELETE') {
+        dropDays(new Set([id]));
+        daysOf(d.week_id).forEach((x, i) => { x.num = i + 1; });
+        return programView(get('week', d.week_id).program_id);
+      }
+      if (sub === 'start') {
+        const open = db.session.filter(s => s.day_id === id && !s.finished).sort((a, c) => c.id - a.id)[0];
+        return sessionView((open || add(db.session, {day_id: id, date: today, finished: 0})).id);
+      }
+    }
+    if (p0 === 'sessions' && method === 'POST') return sessionView(add(db.session, {day_id: null, date: b.date ? dateArg(b.date) : today, finished: 0}).id);
+    if (p0 === 'session') {
+      const s = get('session', id);
+      if (!s) return method === 'DELETE' ? {ok: true} : null;
+      if (method === 'DELETE') {
+        db.session = db.session.filter(x => x.id !== id);
+        db.lift = db.lift.filter(l => l.session_id !== id);
+        return {ok: true};
+      }
+      if (method === 'PUT') {
+        if ('finished' in b) { if (b.finished) stampToday(id); s.finished = b.finished ? 1 : 0; }
+        if (b.date) s.date = dateArg(b.date);
+      }
+      if (sub === 'lift') {
+        const weight = num(b.weight), reps = whole(b.reps);
+        if (weight < 0 || reps < 1) fail('Weight must be 0 or more and reps at least 1');
+        const ex = b.exercise_id ? +b.exercise_id : exerciseId(b.name);
+        if (!get('exercise', ex)) fail('Exercise not found');
+        stampToday(id);
+        add(db.lift, {session_id: id, exercise_id: ex, weight, reps});
+      }
+      return sessionView(id);
+    }
+    if (p0 === 'lift') {
+      const l = get('lift', id);
+      if (!l) return null;
+      if (method === 'DELETE') db.lift = db.lift.filter(x => x.id !== id);
+      return sessionView(l.session_id);
+    }
+    if (p0 === 'exercises') return [...db.exercise].sort((a, c) => cmp(a.name.toLowerCase(), c.name.toLowerCase())).map(e => {
+      const ids = new Set(db.lift.filter(l => l.exercise_id === e.id).map(l => l.session_id));
+      return {id: e.id, name: e.name, max: bestMax(e.id), last: db.session.reduce((m, s) => ids.has(s.id) && (!m || s.date > m) ? s.date : m, null)};
+    });
+    if (p0 === 'exercise') {
+      let e = get('exercise', id);
+      if (!e) return null;
+      if (method === 'PUT') {
+        const name = squash(b.name || '');
+        if (name) {
+          const other = db.exercise.find(x => x.id !== id && same(x.name, name));
+          if (other) {
+            for (const l of db.lift) if (l.exercise_id === id) l.exercise_id = other.id;
+            db.exercise = db.exercise.filter(x => x.id !== id);
+            e = other;
+          } else e.name = name;
+        }
+        if ('start_max' in b) e.start_max = b.start_max == null || b.start_max === '' ? null : num(b.start_max);
+      }
+      const ids = new Set(db.lift.filter(l => l.exercise_id === e.id).map(l => l.session_id));
+      return {id: e.id, name: e.name, start_max: e.start_max, max: bestMax(e.id), sessions: db.session.filter(s => ids.has(s.id)).sort(newest).map(s => {
+        const sets = liftsOf(s.id, e.id).map(l => ({weight: l.weight, reps: l.reps, e1rm: e1rm(l.weight, l.reps)}));
+        return {date: s.date, sets, best: Math.max(0, ...sets.map(x => x.e1rm || 0)) || null};
+      })};
+    }
+    if (p0 === 'preview') {
+      const pv = parsePlan(b.plan || '');
+      for (const it of pv.items) {
+        const e = db.exercise.find(x => same(x.name, it.name));
+        it.max = e ? bestMax(e.id) : null;
+        for (const k of it.blocks) k.target = it.max && k.pct != null ? roundTo(it.max * k.pct / 100, db.setting.round) : k.kg;
+      }
+      return pv;
+    }
+    return null;
+  }
+
+  // A backup is somebody's file: rebuild it field by field, so nothing unexpected gets in.
+  function fromBackup(file) {
+    const bad = () => fail('This is not a Lifts backup file');
+    if (!file || file.app !== 'lifts' || file.version !== 1 || typeof file.data !== 'object' || !file.data) bad();
+    const src = file.data, out = empty();
+    const int = v => Number.isInteger(v) ? v : bad(), opt = f => v => v == null ? null : f(v);
+    const pos = v => int(v) > 0 ? v : bad(), real = v => Number.isFinite(v) && v >= 0 ? v : bad();
+    const text = v => typeof v === 'string' ? v : bad(), day = v => isDate(v) ? v : bad(), flag = v => v ? 1 : 0;
+    const wd = low => v => int(v) >= low && v <= 6 ? v : bad();
+    const ref = t => v => out[t].some(r => r.id === v) ? v : bad();
+    const shape = {
+      exercise: {name: text, start_max: opt(real)}, program: {name: text, active: flag, start: day},
+      week: {program_id: ref('program'), num: pos}, day: {week_id: ref('week'), num: pos, name: text, plan: text, weekday: opt(wd(0)), moved: opt(wd(-1))},
+      session: {day_id: opt(ref('day')), date: day, finished: flag},
+      lift: {session_id: ref('session'), exercise_id: ref('exercise'), weight: real, reps: pos}};
+    for (const t of TABLES) {
+      if (!Array.isArray(src[t])) bad();
+      const seen = new Set();
+      for (const r of src[t]) {
+        if (!r || typeof r !== 'object' || seen.has(pos(r.id))) bad();
+        seen.add(r.id);
+        const row = {id: r.id};
+        for (const k in shape[t]) row[k] = shape[t][k](r[k]);
+        out[t].push(row);
+      }
+    }
+    const step = src.setting && src.setting.round;
+    if (Number.isFinite(step) && step > 0) out.setting.round = step;
+    if (isDate(file.saved)) out.setting.last_backup = file.saved;
+    return out;
+  }
+  return {empty, run, fromBackup};
+})();
+
+const $ = s => document.querySelector(s);
+const app = $('#app');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const kg = v => v == null ? '–' : (Math.round(v * 100) / 100).toString().replace(/\.0+$/, '') + ' kg';
+const mx = v => v == null ? '–' : '≈' + kg(Math.round(v * 2) / 2);
+const fmtDate = d => d ? new Date(d + 'T12:00').toLocaleDateString('en-AU', {weekday:'short', day:'numeric', month:'short'}) : '';
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),1800)}
+function tab(t){document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.t===t))}
+
+// ---------- Train (home) ----------
+const WD = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const addDays = (iso, n) => { const d = new Date(iso + 'T12:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const dayOptions = (sel, none) => `<option value="-1" ${sel == null ? 'selected' : ''}>${none}</option>` +
+  WD.map((n, i) => `<option value="${i}" ${sel === i ? 'selected' : ''}>${n}</option>`).join('');
+const title = d => d.title || d.name || 'Day ' + d.num;
+// x.date = day it sits on (null = any day that week)
+const state = (x, today) => x.session ? (x.session.finished ? 'ok' : 'open') : x.date && x.date < today ? 'missed' : '';
+function planRow(x, today){
+  const st = state(x, today), open = x.session ? `location.hash='#/s/${x.session.id}'` : `startDay(${x.id})`;
+  const from = x.weekday != null && x.at !== x.weekday ? `<div class="mut">Moved from ${WD[x.weekday]}</div>` : '';
+  const lifts = (x.lifts || x.items.map(i => i.name)).map(esc).join(', ');
+  const tag = st === 'ok' ? `<span class="tag ok">Done ${fmtDate(x.session.date)}</span>` : st === 'missed' ? '<span class="tag">Not done</span>' : '';
+  return `<div class="plan ${x.date === today ? 'today' : ''}"><div class="row"><div class="grow"><b>${x.date ? (x.date === today ? 'Today' : WD[x.at]) + ' · ' : ''}${esc(title(x))}</b>
+    <div class="mut">${lifts}</div>${from}</div>${tag}</div>
+    <div class="row" style="margin-top:8px">${x.session ? '' : `<select aria-label="Day for ${esc(title(x))}" onchange="moveDay(${x.id},this.value)">${dayOptions(x.at, 'Any day')}</select>`}
+    <span class="grow"></span><button class="small ${st === 'ok' ? '' : 'acc'}" onclick="${open}">${st === 'ok' ? 'View' : x.session ? 'Resume' : 'Start'}</button></div></div>`;
+}
+let view = localStorage.getItem('view') === 'month' ? 'month' : 'week', M = {}, weekSel = null;
+const seg = () => `<div class="seg" role="group" aria-label="View">${['week', 'month'].map(v =>
+  `<button aria-pressed="${view === v}" onclick="setView('${v}')">${v === 'week' ? 'Week' : 'Month'}</button>`).join('')}</div>`;
+function setView(v){ view = v; M = {}; weekSel = null; localStorage.setItem('view', v); home(); }
+function home(){ return view === 'month' ? monthView() : weekView(); }
+async function monthView(){
+  tab('train');
+  if (!M.month) M.month = (await api('GET', 'home')).today.slice(0, 7);
+  M.data = await api('GET', 'month/' + M.month);
+  if (!M.sel) M.sel = M.data.today.startsWith(M.month) ? M.data.today : M.month + '-01';
+  drawMonth();
+}
+function drawMonth(){
+  const m = M.data, items = m.items;
+  items.forEach((x, i) => { x.key = i; x.date = x.at == null ? null : addDays(x.monday, x.at); });
+  const name = new Date(m.month + '-01T12:00').toLocaleDateString('en-AU', {month: 'long', year: 'numeric'});
+  let html = `<div class="row" style="margin-bottom:12px"><h1 class="grow" style="margin:0">${name}</h1>${seg()}</div>
+    <div class="row" style="margin-bottom:10px"><button class="small" aria-label="Previous month" onclick="goMonth(-1)">‹</button>
+    <button class="small" onclick="M={};home()">Today</button><button class="small" aria-label="Next month" onclick="goMonth(1)">›</button></div>
+    <div class="month">${WD.map(n => `<small>${n}</small>`).join('')}`;
+  for (let i = 0; i < m.weeks * 7; i++) {
+    const d = addDays(m.first, i), on = items.filter(x => x.date === d);
+    html += `<button class="md ${d.startsWith(m.month) ? '' : 'out'} ${d === m.today ? 'today' : ''} ${d === M.sel ? 'sel' : ''}" aria-pressed="${d === M.sel}"
+      aria-label="${fmtDate(d)}${on.length ? ': ' + esc(on.map(x => title(x) + ({ok: ' done', missed: ' not done'}[state(x, m.today)] || '')).join(', ')) : ''}" onclick="M.sel='${d}';drawMonth()">${+d.slice(8)}
+      <span class="dots">${on.map(x => `<span class="dot ${state(x, m.today)}">${state(x, m.today) === 'ok' ? '✓' : ''}</span>`).join('')}</span></button>`;
+  }
+  html += '</div>';
+  const day = items.filter(x => x.date === M.sel), mon = addDays(m.first, 7 * Math.floor((new Date(M.sel) - new Date(m.first)) / 6048e5));
+  const loose = items.filter(x => !x.date && x.monday === mon);
+  html += `<h2>${fmtDate(M.sel)}</h2>` + (day.map(x => planRow(x, m.today)).join('') || '<p class="mut">No session on this day.</p>');
+  if (loose.length) html += '<h2>Any day that week</h2>' + loose.map(x => planRow(x, m.today)).join('');
+  app.innerHTML = html;
+}
+function goMonth(n){
+  const d = new Date(M.month + '-01T12:00Z'); d.setUTCMonth(d.getUTCMonth() + n);
+  M = {month: d.toISOString().slice(0, 7)}; home();
+}
+async function weekView(){
+  tab('train');
+  const h = await api('GET', 'home'), p = h.program, w = h.week;
+  let html = `<div class="row"><h1 class="grow" style="margin:0">${w.num ? 'Week ' + w.num : 'This week'}</h1>${seg()}</div><p class="mut">${p ? esc(p.name) + ' · ' : ''}${fmtDate(w.monday)} to ${fmtDate(addDays(w.monday, 6))}</p>`;
+  const all = [...w.days, ...w.extra];
+  all.forEach((x, i) => { x.key = i; x.date = x.at == null ? null : addDays(w.monday, x.at); });
+  if (!weekSel || weekSel < w.monday || weekSel > addDays(w.monday, 6)) weekSel = h.today;
+  html += '<div class="week">' + WD.map((n, i) => {
+    const d = addDays(w.monday, i), on = all.filter(x => x.date === d);
+    return `<button class="wd ${d === h.today ? 'today' : ''} ${d === weekSel ? 'sel' : ''}" aria-pressed="${d === weekSel}" onclick="weekSel='${d}';weekView()"
+      aria-label="${fmtDate(d)}${on.length ? ': ' + esc(on.map(x => title(x) + ({ok: ' done', missed: ' not done'}[state(x, h.today)] || '')).join(', ')) : ''}"><small>${n}</small><b>${+d.slice(8)}</b>` +
+      on.map(x => `<span class="pill ${state(x, h.today)}">${state(x, h.today) === 'ok' ? '✓ ' : ''}${esc(title(x))}</span>`).join('') + '</button>';
+  }).join('') + '</div>';
+  const row = x => planRow(x, h.today);
+  const loose = all.filter(x => !x.date), day = all.filter(x => x.date === weekSel);
+  if (all.length) html += `<h2>${fmtDate(weekSel)}</h2>` + (day.map(row).join('') || '<p class="mut">No session on this day.</p>');
+  if (loose.length) html += '<h2>Any day this week</h2>' + loose.map(row).join('');
+  const set = all.filter(x => x.date).sort((a, b) => a.at - b.at);
+  if (set.length) html += '<h2>Planned days</h2>' + set.map(row).join('');
+  const shown = new Set(all.filter(x => x.session).map(x => x.session.id));
+  const opens = h.open_sessions.filter(s => !shown.has(s.id));
+  if (opens.length) html += '<div class="card"><b>Unfinished session</b>' + opens.map(s =>
+    `<div class="day" onclick="location.hash='#/s/${s.id}'"><span>${fmtDate(s.date)}</span><span class="tag acc">Resume</span></div>`).join('') + '</div>';
+  if (!p) {
+    html += `<div class="card"><p>No program yet. Write one with percentages of your max, e.g. <code>Back Squat 4x4 @80%</code>.</p>
+      <button class="acc" onclick="newProgram()">Create a program</button></div>`;
+  } else {
+    if (!w.days.length) {
+      const todo = w.num ? null : p.weeks.find(k => k.days.some(d => !d.done && d.items.length));
+      const why = w.num ? `Week ${w.num} has no sessions written yet.` : p.start > h.today ? `This program starts ${fmtDate(p.start)}.` : 'No program week falls on this week.';
+      html += `<div class="card"><p>${why}</p><div class="row">${todo ? `<button class="acc" onclick="useWeek(${p.id},${todo.num},'${w.monday}')">Do week ${todo.num} this week</button>` : ''}
+        <button onclick="location.hash='#/p/${p.id}'">Open program</button></div></div>`;
+    }
+    const others = p.weeks.filter(k => k.num !== w.num && k.days.some(d => d.items.length || d.name));
+    if (others.length) html += '<details><summary>Other weeks</summary>' + others.map(k => `<h2>Week ${k.num} <span class="mut">from ${fmtDate(k.monday)}</span></h2>` +
+      k.days.filter(d => d.items.length || d.name).map(d => `<div class="day ${d.done ? 'done' : ''}" onclick="${d.done ? `location.hash='#/s/${d.done.id}'` : `startDay(${d.id})`}">
+        <div><b>${d.weekday != null ? WD[d.weekday] + ' · ' : ''}${esc(title(d))}</b><div class="mut">${d.items.map(i => esc(i.name)).join(', ')}</div></div>
+        ${d.done ? `<span class="tag ok">Done ${fmtDate(d.done.date)}</span>` : ''}</div>`).join('')).join('') + '</details>';
+  }
+  html += `<h2>Not on the plan?</h2><button onclick="freeSession()">Start a free session</button>`;
+  app.innerHTML = html;
+}
+async function moveDay(id, v){ await api('PUT', 'day/' + id, {moved: +v}); toast(+v < 0 ? 'Set to any day' : 'Moved to ' + WD[v]); home(); }
+async function useWeek(pid, num, mon){ await api('PUT', 'program/' + pid, {start: addDays(mon, -7 * (num - 1))}); home(); }
+async function startDay(id){ const s = await api('POST', `day/${id}/start`); location.hash = '#/s/' + s.id; }
+async function freeSession(){ const s = await api('POST', 'sessions', {}); location.hash = '#/s/' + s.id; }
+
+// ---------- Session ----------
+let S = null;
+async function session(id){
+  tab('train');
+  S = await api('GET', 'session/' + id);
+  drawSession();
+}
+function drawSession(){
+  let html = `<p class="mut">${fmtDate(S.date)} · ${esc(S.label)}</p><h1>${S.finished ? 'Session done' : 'Session'}</h1>`;
+  S.exercises.forEach((e, ei) => {
+    const rows = Math.max(e.targets.length, e.logged.length) + (e._extra || 0);
+    let sets = '';
+    for (let i = 0; i < rows; i++) {
+      const t = e.targets[i], l = e.logged[i];
+      const tgt = t ? `<span class="target">${t.kg != null ? kg(t.kg) : '?'} × ${t.reps}</span>${t.pct != null ? ` <span class="mut">${t.pct}%</span>` : ''}` : '<span class="mut">extra</span>';
+      if (l) {
+        sets += `<div class="set done"><div class="n">${i+1}</div><div class="v">${kg(l.weight)} × ${l.reps}</div>
+          <div class="mut">${t ? tgt : ''}</div><button class="ghost" onclick="delLift(${l.id})" aria-label="Undo set">✕</button></div>`;
+      } else {
+        const prevL = e.logged[e.logged.length - 1];
+        const w = t && t.kg != null ? t.kg : (prevL ? prevL.weight : (e.last ? e.last.sets[0].weight : ''));
+        const r = t ? t.reps : (prevL ? prevL.reps : '');
+        sets += `<div class="set"><div class="n">${i+1}</div>
+          <div><input inputmode="decimal" id="w${ei}_${i}" value="${w}"><div class="lab">kg</div></div>
+          <div><input inputmode="numeric" id="r${ei}_${i}" value="${r}"><div class="lab">reps${t && t.pct != null ? ' · ' + t.pct + '%' : ''}</div></div>
+          <button class="ok" onclick="logSet(${ei},${i})" aria-label="Log set">✓</button></div>`;
+      }
+    }
+    const last = e.last ? `Last time ${fmtDate(e.last.date)}: ${e.last.sets.map(s => `${kg(s.weight).replace(' kg','')}×${s.reps}`).join(', ')}` : 'First time logging this';
+    html += `<div class="card ex"><div class="row"><h3 class="grow">${esc(e.name)}</h3>
+      <span class="mut">max ${e.max ? mx(e.max) : 'not set yet'}</span></div>
+      ${e.new_max ? `<div class="best">New best estimate: ${mx(e.new_max)}</div>` : ''}
+      <div class="mut">${last}</div>${!e.max && e.targets.some(t=>t.pct!=null) ? '<div class="err">No max yet: log your working sets today and it will be worked out from them.</div>' : ''}
+      ${sets}<button class="small ghost" onclick="S.exercises[${ei}]._extra=(S.exercises[${ei}]._extra||0)+1;drawSession()">+ add set</button></div>`;
+  });
+  html += `<div class="card"><div class="row"><input id="newEx" placeholder="Add an exercise" class="grow">
+    <button class="small" onclick="addEx()">Add</button></div></div>`;
+  html += S.finished ? `<button onclick="setFinished(false)">Reopen session</button>`
+    : `<button class="acc" style="width:100%" onclick="setFinished(true)">Finish session</button>`;
+  html += `<p><button class="ghost" onclick="delSession()">Delete this session</button></p>`;
+  app.innerHTML = html;
+}
+async function logSet(ei, i){
+  const e = S.exercises[ei];
+  const w = parseFloat($(`#w${ei}_${i}`).value.replace(',', '.')), r = parseInt($(`#r${ei}_${i}`).value);
+  if (isNaN(w) || isNaN(r) || r < 1) return toast('Enter weight and reps');
+  const extra = e._extra || 0;
+  const body = e._new ? {name: e.name, weight: w, reps: r} : {exercise_id: e.exercise_id, weight: w, reps: r};
+  S = await api('POST', `session/${S.id}/lift`, body);
+  const ne = S.exercises.find(x => e._new ? x.name.toLowerCase() === e.name.toLowerCase() : x.exercise_id === e.exercise_id);
+  if (ne && i >= e.targets.length && extra) ne._extra = Math.max(0, extra - 1);
+  drawSession();
+}
+async function delLift(id){ S = await api('DELETE', 'lift/' + id); drawSession(); }
+async function addEx(){
+  const name = $('#newEx').value.trim(); if (!name) return;
+  const pv = await api('POST', 'preview', {plan: name + ' 1x1'});
+  S.exercises.push({exercise_id: null, name, targets: [], logged: [], max: pv.items[0] ? pv.items[0].max : null, last: null, _extra: 1, _new: true});
+  drawSession();
+}
+async function setFinished(f){
+  if (f && S.exercises.some(e => e.logged.length < e.targets.length) && !confirm('Some planned sets are not logged. Finish anyway?')) return;
+  S = await api('PUT', 'session/' + S.id, {finished: f});
+  if (f) { toast('Session saved'); location.hash = '#/'; } else drawSession();
+}
+async function delSession(){
+  if (!confirm('Delete this whole session and its sets?')) return;
+  await api('DELETE', 'session/' + S.id); location.hash = '#/';
+}
+
+// ---------- Programs ----------
+async function programs(){
+  tab('program');
+  const list = await api('GET', 'programs');
+  app.innerHTML = `<h1>Programs</h1>` + list.map(p => `<div class="day" onclick="location.hash='#/p/${p.id}'">
+    <b>${esc(p.name)}</b>${p.active ? '<span class="tag acc">Active</span>' : ''}</div>`).join('') +
+    `<p><button class="acc" onclick="newProgram()">New program</button></p>
+    <div class="card mut">Write each day as one line per exercise:<br>
+    <code>Back Squat 4x4 @80%</code> · <code>Bench 3x8 60kg</code> · <code>Pull-ups 3x10</code><br>
+    Ramps on one line: <code>Deadlift 1x5 70%, 1x3 80%, 2x1 90%</code><br>
+    Percent sets use your estimated max for that lift.</div>`;
+}
+async function newProgram(){
+  const name = prompt('Program name', 'Strength block'); if (name === null) return;
+  const p = await api('POST', 'programs', {name}); location.hash = '#/p/' + p.id;
+}
+let P = null, saveT = {};
+async function program(id){
+  tab('program');
+  P = await api('GET', 'program/' + id);
+  let html = `<div class="row"><input id="pname" value="${esc(P.name)}" class="grow" onchange="api('PUT','program/${P.id}',{name:this.value})"></div>
+    <p class="row">${P.active ? '<span class="tag acc">Active program</span>' : `<button class="small" onclick="api('PUT','program/${P.id}',{active:true}).then(()=>program(${P.id}))">Make active</button>`}
+    <span class="grow"></span><button class="small ghost" onclick="delProgram()">Delete program</button></p>
+    <label class="row mut"><span class="grow">Week 1 starts (Monday)</span><input type="date" style="width:auto" value="${P.start}" onchange="setStart(this.value)"></label>`;
+  for (const w of P.weeks) {
+    html += `<h2 class="row"><span class="grow">Week ${w.num}<br><span class="mut">from ${fmtDate(w.monday)}</span></span>
+      <button class="small" onclick="copyWeek(${w.id})">Copy as next week</button>
+      <button class="small ghost" onclick="delWeek(${w.id})" aria-label="Delete week">✕</button></h2>`;
+    for (const d of w.days) {
+      html += `<div class="card"><div class="row"><b>Day ${d.num}</b><input class="grow" placeholder="name (optional)" value="${esc(d.name)}"
+        oninput="queueSave(${d.id})" id="dn${d.id}"><button class="small ghost" onclick="delDay(${d.id})" aria-label="Delete day">✕</button></div>
+        <div class="row" style="margin:8px 0"><select aria-label="Weekday for day ${d.num}" onchange="setWeekday(${d.id},this.value)">${dayOptions(d.weekday, 'Any day')}</select>
+        <span class="mut">${d.moved == null ? '' : 'this week only: ' + (d.moved < 0 ? 'any day' : WD[d.moved])}</span></div>
+        <textarea id="dp${d.id}" placeholder="Back Squat 4x4 @80%" oninput="queueSave(${d.id})">${esc(d.plan)}</textarea>
+        <div class="pv" id="pv${d.id}"></div></div>`;
+    }
+    html += `<button class="small" onclick="addDay(${w.id})">+ Day in week ${w.num}</button>`;
+  }
+  html += `<p><button onclick="addWeek()">+ Empty week</button></p>`;
+  app.innerHTML = html;
+  for (const w of P.weeks) for (const d of w.days) preview(d.id);
+}
+async function setWeekday(id, v){ await api('PUT', 'day/' + id, {weekday: +v < 0 ? null : +v}); toast('Saved'); }
+async function setStart(v){ if (!v) return; await flushSaves(); await api('PUT', 'program/' + P.id, {start: v}); program(P.id); }
+async function flushSaves(){ // keep text typed in the last moment when the page redraws
+  for (const id in saveT) { clearTimeout(saveT[id]); delete saveT[id]; if ($('#dp' + id)) await api('PUT', 'day/' + id, {plan: $('#dp' + id).value, name: $('#dn' + id).value}); }
+}
+function queueSave(id){
+  clearTimeout(saveT[id]);
+  saveT[id] = setTimeout(async () => {
+    await api('PUT', 'day/' + id, {plan: $('#dp' + id).value, name: $('#dn' + id).value});
+    preview(id); toast('Saved');
+  }, 700);
+}
+async function preview(id){
+  const el = $('#pv' + id); if (!el) return;
+  const pv = await api('POST', 'preview', {plan: $('#dp' + id).value});
+  el.innerHTML = pv.items.map(it => `<div><b>${esc(it.name)}</b> ` + it.blocks.map(b =>
+    `${b.sets}×${b.reps}${b.pct != null ? ` @${b.pct}%` : ''}${b.target != null ? ` → <b>${kg(b.target)}</b>` : (b.pct != null ? ' → <i>no max yet</i>' : '')}`).join(', ') +
+    `${it.max ? ` <span>(max ${mx(it.max)})</span>` : ''}</div>`).join('') + pv.errors.map(e => `<div class="err">${esc(e)}</div>`).join('');
+}
+async function copyWeek(wid){
+  const d = prompt('Copy this week as the next week. Change every percentage by how much? (e.g. 2.5, or 0 for none)', '2.5');
+  if (d === null) return;
+  await api('POST', `program/${P.id}/week`, {copy_week_id: wid, pct_delta: parseFloat(d) || 0});
+  program(P.id);
+}
+async function addWeek(){ await api('POST', `program/${P.id}/week`, {}); program(P.id); }
+async function addDay(wid){ await api('POST', `week/${wid}/day`, {}); program(P.id); }
+async function delWeek(wid){ if (confirm('Delete this week?')) { await api('DELETE', 'week/' + wid); program(P.id); } }
+async function delDay(did){ if (confirm('Delete this day?')) { await api('DELETE', 'day/' + did); program(P.id); } }
+async function delProgram(){ if (confirm('Delete this program? Your logged sessions stay in History.')) { await api('DELETE', 'program/' + P.id); location.hash = '#/programs'; } }
+
+// ---------- History ----------
+async function history(){
+  tab('history');
+  const ex = await api('GET', 'exercises');
+  app.innerHTML = `<h1>History</h1>` + (ex.length ? `<input type="search" id="exq" placeholder="Search an exercise" aria-label="Search an exercise" autocomplete="off" style="margin-bottom:8px" oninput="filterEx()">
+    <p class="mut" id="exnone" hidden>No exercise matches.</p>` + ex.map(e => `<div class="day" data-ex="${esc(e.name.toLowerCase())}" onclick="location.hash='#/h/${e.id}'">
+    <div><b>${esc(e.name)}</b><div class="mut">${e.last ? 'last ' + fmtDate(e.last) : 'not done yet'}</div></div>
+    <span class="tag">${e.max ? 'max ' + mx(e.max) : '–'}</span></div>`).join('') : '<p class="mut">Nothing logged yet.</p>') +
+    `<p><button class="ghost" onclick="location.hash='#/settings'">Settings</button></p>`;
+}
+function filterEx(){ // every typed word must appear, in any order; hyphens don't matter
+  const norm = t => t.toLowerCase().replace(/[-\s]+/g, ' ').trim(), words = norm($('#exq').value).split(' ');
+  let n = 0;
+  document.querySelectorAll('[data-ex]').forEach(el => { const ok = words.every(w => norm(el.dataset.ex).includes(w)); el.style.display = ok ? '' : 'none'; n += ok; });
+  $('#exnone').hidden = n > 0;
+}
+async function exercise(id){
+  tab('history');
+  const e = await api('GET', 'exercise/' + id);
+  const pts = e.sessions.filter(s => s.best).map(s => ({d: s.date, v: s.best})).reverse();
+  let chart = '';
+  if (pts.length > 1) {
+    const W = 600, H = 180, pad = 30, lo = Math.min(...pts.map(p => p.v)) * .95, hi = Math.max(...pts.map(p => p.v)) * 1.02;
+    const x = i => pad + i * (W - pad * 2) / (pts.length - 1), y = v => H - pad - (v - lo) / (hi - lo || 1) * (H - pad * 2);
+    chart = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Estimated max over time">
+      <polyline fill="none" stroke="#ff5a1f" stroke-width="3" points="${pts.map((p, i) => x(i) + ',' + y(p.v)).join(' ')}"/>
+      ${pts.map((p, i) => `<circle cx="${x(i)}" cy="${y(p.v)}" r="4" fill="#ff5a1f"/>`).join('')}
+      <text x="${pad}" y="${H - 8}">${fmtDate(pts[0].d)}</text><text x="${W - pad}" y="${H - 8}" text-anchor="end">${fmtDate(pts[pts.length - 1].d)}</text>
+      <text x="4" y="${y(hi) + 4}">${Math.round(hi)}</text><text x="4" y="${y(lo) + 4}">${Math.round(lo)}</text></svg>`;
+  }
+  app.innerHTML = `<p><a href="#/history" style="color:var(--mut)">← History</a></p><h1>${esc(e.name)}</h1>
+    <div class="card"><div class="row"><div class="grow"><div class="mut">Estimated max</div><div style="font-size:30px;font-weight:800">${mx(e.max)}</div></div></div>
+    <div class="mut" style="margin-top:8px">From your best set of 15 reps or fewer (NSCA chart). Percentages use this.</div>${chart}</div>
+    <table>${e.sessions.map(s => `<tr><td>${fmtDate(s.date)}</td><td>${s.sets.map(x => `${kg(x.weight).replace(' kg','')}×${x.reps}`).join(', ')}</td>
+      <td class="mut">${s.best ? mx(s.best) : ''}</td></tr>`).join('')}</table>
+    <h2>Options</h2>
+    <div class="card"><div class="mut">Starting max (optional, e.g. from TrainHeroic). Used until your logged sets beat it.</div>
+      <div class="row"><input id="sm" inputmode="decimal" value="${e.start_max ?? ''}" placeholder="kg"><button class="small" onclick="saveEx(${e.id},{start_max:$('#sm').value})">Save</button></div></div>
+    <div class="card"><div class="mut">Rename. Use an existing name to merge two lifts that are really the same.</div>
+      <div class="row"><input id="rn" value="${esc(e.name)}"><button class="small" onclick="saveEx(${e.id},{name:$('#rn').value})">Save</button></div></div>`;
+}
+async function saveEx(id, body){ const e = await api('PUT', 'exercise/' + id, body); toast('Saved'); location.hash = '#/h/' + e.id; exercise(e.id); }
+// ---------- Storage on this phone ----------
+const localToday = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+const openDb = () => new Promise((ok, no) => {
+  const q = indexedDB.open('lifts', 1);
+  q.onupgradeneeded = () => q.result.createObjectStore('store');
+  q.onsuccess = () => ok(q.result);
+  q.onerror = q.onblocked = () => no(new Error('Could not open the storage on this phone'));
+});
+// Read, change and save in one transaction: it is all saved or nothing is.
+async function store(change){
+  const con = await openDb().catch(openDb); // iOS can drop the first connection after a long sleep
+  try {
+    return await new Promise((ok, no) => {
+      const tx = con.transaction('store', 'readwrite'), box = tx.objectStore('store');
+      let out, err;
+      tx.oncomplete = () => ok(out);
+      tx.onabort = tx.onerror = () => no(err || new Error('Could not save on this phone'));
+      const q = box.get('data');
+      q.onsuccess = () => {
+        try {
+          const r = change(q.result || Engine.empty());
+          out = r.out;
+          if (r.save) box.put(r.save, 'data');
+        } catch (e) { err = e; tx.abort(); }
+      };
+    });
+  } finally { con.close(); }
+}
+async function api(method, path, body){
+  try {
+    return await store(db => {
+      const before = method === 'GET' ? JSON.stringify(db) : null;
+      const out = Engine.run(db, method, path, body, localToday());
+      if (out === null) throw new Error('Not found');
+      return {out, save: before !== null && before === JSON.stringify(db) ? null : db};
+    });
+  } catch (e) { toast(e.message || 'Something went wrong'); throw e; }
+}
+
+// ---------- Settings and backup ----------
+async function settings(){
+  tab('history');
+  const s = await api('GET', 'settings');
+  app.innerHTML = `<p><a href="#/history" style="color:var(--mut)">← History</a></p><h1>Settings</h1>
+    <div class="card"><b>Backup</b><p class="mut">Your lifts are stored only on this phone. Nobody else can see them, and nobody can get them back if the phone is lost or the app is deleted. Save a backup file somewhere safe, like iCloud Drive, Google Drive or an email to yourself.</p>
+      <p class="mut">${s.last_backup ? 'Last backup: ' + fmtDate(s.last_backup) : 'No backup yet'} · ${s.sessions} session${s.sessions === 1 ? '' : 's'} logged</p>
+      <button class="acc" onclick="backup()">Save a backup</button></div>
+    <div class="card"><b>Load a backup</b><p class="mut">For a new phone. This replaces everything in the app with what is in the file.</p>
+      <input type="file" id="bk" aria-label="Backup file" onchange="restore(this)"></div>
+    <div class="card"><b>Round weights to the nearest (kg)</b>
+      <div class="row" style="margin-top:8px"><input id="rnd" inputmode="decimal" value="${s.round}" aria-label="Rounding in kg"><button class="small" onclick="api('PUT','settings',{round:$('#rnd').value}).then(()=>toast('Saved'))">Save</button></div></div>`;
+}
+async function backup(){
+  const data = await store(db => ({out: db})), day = localToday();
+  const text = JSON.stringify({app: 'lifts', version: 1, saved: day, data});
+  const file = new File([text], `lifts-backup-${day}.json`, {type: 'application/json'});
+  if (navigator.canShare && navigator.canShare({files: [file]})) {
+    try { await navigator.share({files: [file]}); }
+    catch (e) { if (e.name !== 'AbortError') toast('Could not open the share menu, try again'); return; }
+  } else {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
+  }
+  await api('PUT', 'settings', {last_backup: day});
+  toast('Backup made'); notice();
+  if (location.hash === '#/settings') settings();
+}
+async function restore(input){
+  const f = input.files[0]; if (!f) return;
+  try {
+    let parsed;
+    try { parsed = JSON.parse(await f.text()); } catch { throw new Error('This is not a Lifts backup file'); }
+    const data = Engine.fromBackup(parsed);
+    if (!confirm(`Load the backup from ${fmtDate(parsed.saved) || 'this file'} with ${data.session.length} session${data.session.length === 1 ? '' : 's'}? Everything in the app now will be replaced.`)) { input.value = ''; return; }
+    await store(() => ({save: data}));
+    toast('Backup loaded'); location.hash = '#/';
+  } catch (e) { toast(e.message); input.value = ''; }
+}
+
+// ---------- Message at the top ----------
+const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
+let installer = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; notice(); });
+async function notice(){
+  const box = $('#notice');
+  let html = '';
+  if (apple && !installed) html = `<b>Add Lifts to your Home Screen first</b><div class="mut">Tap Safari's Share button, then <b>Add to Home Screen</b>, and open Lifts from that icon. Lifts logged here in the browser will not show up there. No Share button? Open this link in Safari.</div>`;
+  else {
+    const s = await api('GET', 'settings'), days = d => (new Date(s.today) - new Date(d)) / 864e5;
+    if (s.sessions && (s.last_backup ? days(s.last_backup) >= 21 : days(s.first) >= 7))
+      html = `<b>Time for a backup</b><div class="mut">Your lifts are only on this phone.</div><button class="small acc" style="margin-top:8px" onclick="backup()">Save a backup</button>`;
+    else if (installer) html = `<b>Install Lifts</b><div class="mut">Puts it on your home screen like a normal app.</div><button class="small acc" style="margin-top:8px" onclick="installer.prompt();installer=null;notice()">Install</button>`;
+  }
+  box.innerHTML = html ? `<div class="card" style="border-color:var(--acc)">${html}</div>` : '';
+}
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+// ---------- Router ----------
+async function route(){
+  const h = location.hash.slice(1) || '/';
+  const m = h.split('/').filter(Boolean);
+  try {
+    if (m[0] === 's') await session(+m[1]);
+    else if (m[0] === 'programs') await programs();
+    else if (m[0] === 'p') await program(+m[1]);
+    else if (m[0] === 'history') await history();
+    else if (m[0] === 'h') await exercise(+m[1]);
+    else if (m[0] === 'settings') await settings();
+    else await home();
+    scrollTo(0, 0);
+    await notice();
+  } catch (e) { console.error(e); }
+}
+addEventListener('hashchange', route);
+route();
+</script>
+</body>
+</html>
