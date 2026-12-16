@@ -54,6 +54,9 @@ nav a{flex:1;text-align:center;padding:14px 0;color:var(--mut);text-decoration:n
 .md{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:5px 2px;min-height:54px;font-size:15px;display:flex;flex-direction:column;align-items:center;gap:4px}
 .md.out{opacity:.4}.md.today{border-color:var(--acc);color:var(--acc)}.md.sel{background:#333}
 .dots{display:flex;flex-wrap:wrap;justify-content:center;gap:3px}.dot{width:15px;height:15px;border-radius:50%;background:var(--acc);font-size:11px;line-height:15px;font-weight:800;color:#06210f}.dot.ok{background:var(--ok)}.dot.missed{background:none;border:2px solid var(--mut)}
+.slide-l{animation:sl .18s ease-out}.slide-r{animation:sr .18s ease-out}@keyframes sl{from{transform:translateX(40px);opacity:.3}}@keyframes sr{from{transform:translateX(-40px);opacity:.3}}
+@media(prefers-reduced-motion:reduce){.slide-l,.slide-r{animation:none}}
+#app{touch-action:pan-y pinch-zoom}
 select{font:inherit;font-size:15px;color:var(--ink);background:#0b0b0b;border:1px solid var(--line);border-radius:10px;padding:8px;min-height:40px}
 summary{cursor:pointer;color:var(--mut);padding:12px 0;font-weight:600}
 table{width:100%;border-collapse:collapse;font-size:15px}td{padding:8px 4px;border-bottom:1px solid var(--line);vertical-align:top}
@@ -233,7 +236,7 @@ const Engine = (() => {
 
     if (p0 === 'home') {
       const program = active();
-      return {program, week: calendarWeek(program, today, trainedSessions()), today,
+      return {program, week: calendarWeek(program, parts[1] ? dateArg(parts[1]) : today, trainedSessions()), today,
         programs: db.program.map(p => ({id: p.id, name: p.name, active: p.active})).sort((a, c) => c.id - a.id),
         open_sessions: db.session.filter(s => !s.finished).sort((a, c) => c.id - a.id).slice(0, 5).map(s => ({id: s.id, date: s.date}))};
     }
@@ -438,10 +441,10 @@ function planRow(x, today){
     <div class="row" style="margin-top:8px">${x.session ? '' : `<select aria-label="Day for ${esc(title(x))}" onchange="moveDay(${x.id},this.value)">${dayOptions(x.at, 'Any day')}</select>`}
     <span class="grow"></span><button class="small ${st === 'ok' ? '' : 'acc'}" onclick="${open}">${st === 'ok' ? 'View' : x.session ? 'Resume' : 'Start'}</button></div></div>`;
 }
-let view = localStorage.getItem('view') === 'month' ? 'month' : 'week', M = {}, weekSel = null;
+let view = localStorage.getItem('view') === 'month' ? 'month' : 'week', M = {}, weekSel = null, weekOn = null, weekMon = null; // weekOn = Monday being looked at, null = this week
 const seg = () => `<div class="seg" role="group" aria-label="View">${['week', 'month'].map(v =>
   `<button aria-pressed="${view === v}" onclick="setView('${v}')">${v === 'week' ? 'Week' : 'Month'}</button>`).join('')}</div>`;
-function setView(v){ view = v; M = {}; weekSel = null; localStorage.setItem('view', v); home(); }
+function setView(v){ view = v; M = {}; weekSel = weekOn = null; localStorage.setItem('view', v); home(); }
 function home(){ return view === 'month' ? monthView() : weekView(); }
 async function monthView(){
   tab('train');
@@ -475,14 +478,33 @@ function goMonth(n){
   const d = new Date(M.month + '-01T12:00Z'); d.setUTCMonth(d.getUTCMonth() + n);
   M = {month: d.toISOString().slice(0, 7)}; home();
 }
-async function weekView(){
+function goWeek(n){ weekOn = n ? addDays(weekOn || weekMon, 7 * n) : null; weekSel = null; weekView(n); }
+// Swipe left = next, right = previous. Starts at the screen edge are left to the phone's own back gesture.
+let swipe = null;
+app.addEventListener('touchstart', e => {
+  const t = e.touches[0];
+  swipe = e.touches.length === 1 && t.clientX > 24 && t.clientX < innerWidth - 24 && !e.target.closest('select,input') ? {x: t.clientX, y: t.clientY} : null;
+}, {passive: true});
+app.addEventListener('touchend', e => {
+  if (!swipe) return;
+  const t = e.changedTouches[0], dx = t.clientX - swipe.x, dy = t.clientY - swipe.y;
+  swipe = null;
+  if (Math.abs(dx) < 60 || Math.abs(dx) < 2 * Math.abs(dy)) return;
+  if ($('.week')) goWeek(dx < 0 ? 1 : -1); else if ($('.month')) goMonth(dx < 0 ? 1 : -1);
+}, {passive: true});
+async function weekView(slide){
   tab('train');
-  const h = await api('GET', 'home'), p = h.program, w = h.week;
-  let html = `<div class="row"><h1 class="grow" style="margin:0">${w.num ? 'Week ' + w.num : 'This week'}</h1>${seg()}</div><p class="mut">${p ? esc(p.name) + ' · ' : ''}${fmtDate(w.monday)} to ${fmtDate(addDays(w.monday, 6))}</p>`;
+  const asked = weekOn, h = await api('GET', 'home' + (asked ? '/' + asked : '')), p = h.program, w = h.week;
+  if (asked !== weekOn) return; // swiped again meanwhile
+  weekMon = w.monday;
+  const now = h.today >= w.monday && h.today <= addDays(w.monday, 6);
+  let html = `<div class="row"><h1 class="grow" style="margin:0">${w.num ? 'Week ' + w.num : now ? 'This week' : 'No program week'}</h1>${seg()}</div>
+    <div class="row" style="margin:10px 0"><button class="small" aria-label="Previous week" onclick="goWeek(-1)">‹</button>
+    <button class="small" onclick="goWeek(0)">This week</button><button class="small" aria-label="Next week" onclick="goWeek(1)">›</button></div><p class="mut">${p ? esc(p.name) + ' · ' : ''}${fmtDate(w.monday)} to ${fmtDate(addDays(w.monday, 6))}</p>`;
   const all = [...w.days, ...w.extra];
   all.forEach((x, i) => { x.key = i; x.date = x.at == null ? null : addDays(w.monday, x.at); });
-  if (!weekSel || weekSel < w.monday || weekSel > addDays(w.monday, 6)) weekSel = h.today;
-  html += '<div class="week">' + WD.map((n, i) => {
+  if (!weekSel || weekSel < w.monday || weekSel > addDays(w.monday, 6)) weekSel = now ? h.today : w.monday;
+  html += `<div class="week ${slide > 0 ? 'slide-l' : slide < 0 ? 'slide-r' : ''}">` + WD.map((n, i) => {
     const d = addDays(w.monday, i), on = all.filter(x => x.date === d);
     return `<button class="wd ${d === h.today ? 'today' : ''} ${d === weekSel ? 'sel' : ''}" aria-pressed="${d === weekSel}" onclick="weekSel='${d}';weekView()"
       aria-label="${fmtDate(d)}${on.length ? ': ' + esc(on.map(x => title(x) + ({ok: ' done', missed: ' not done'}[state(x, h.today)] || '')).join(', ')) : ''}"><small>${n}</small><b>${+d.slice(8)}</b>` +
@@ -491,7 +513,7 @@ async function weekView(){
   const row = x => planRow(x, h.today);
   const loose = all.filter(x => !x.date), day = all.filter(x => x.date === weekSel);
   if (all.length) html += `<h2>${fmtDate(weekSel)}</h2>` + (day.map(row).join('') || '<p class="mut">No session on this day.</p>');
-  if (loose.length) html += '<h2>Any day this week</h2>' + loose.map(row).join('');
+  if (loose.length) html += `<h2>Any day ${now ? 'this' : 'that'} week</h2>` + loose.map(row).join('');
   const set = all.filter(x => x.date).sort((a, b) => a.at - b.at);
   if (set.length) html += '<h2>Planned days</h2>' + set.map(row).join('');
   const shown = new Set(all.filter(x => x.session).map(x => x.session.id));
@@ -503,8 +525,8 @@ async function weekView(){
       <button class="acc" onclick="newProgram()">Create a program</button></div>`;
   } else {
     if (!w.days.length) {
-      const todo = w.num ? null : p.weeks.find(k => k.days.some(d => !d.done && d.items.length));
-      const why = w.num ? `Week ${w.num} has no sessions written yet.` : p.start > h.today ? `This program starts ${fmtDate(p.start)}.` : 'No program week falls on this week.';
+      const todo = w.num || !now ? null : p.weeks.find(k => k.days.some(d => !d.done && d.items.length));
+      const why = w.num ? `Week ${w.num} has no sessions written yet.` : p.start > w.monday ? `This program starts ${fmtDate(p.start)}.` : `Nothing planned ${now ? 'this' : 'that'} week.`;
       html += `<div class="card"><p>${why}</p><div class="row">${todo ? `<button class="acc" onclick="useWeek(${p.id},${todo.num},'${w.monday}')">Do week ${todo.num} this week</button>` : ''}
         <button onclick="location.hash='#/p/${p.id}'">Open program</button></div></div>`;
     }
@@ -818,7 +840,7 @@ async function route(){
     else if (m[0] === 'history') await history();
     else if (m[0] === 'h') await exercise(+m[1]);
     else if (m[0] === 'settings') await settings();
-    else await home();
+    else { weekSel = weekOn = null; await home(); }
     scrollTo(0, 0);
     await notice();
   } catch (e) { console.error(e); }
