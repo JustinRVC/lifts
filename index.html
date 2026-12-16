@@ -38,6 +38,9 @@ nav a{flex:1;text-align:center;padding:14px 0;color:var(--mut);text-decoration:n
 .set.done .v{font-weight:700;font-size:18px}
 .set input{text-align:center;font-size:19px;font-weight:700;padding:10px 4px}
 .lab{font-size:11px;color:var(--mut);text-align:center;margin-top:-4px}
+.prev{background:#151515;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:8px 0}.prev div{display:flex;flex-wrap:wrap;gap:4px 12px;font-weight:700}
+.sug button{display:flex;width:100%;justify-content:space-between;align-items:center;gap:10px;text-align:left;margin-top:6px;background:#151515;border:1px solid var(--line)}
+.sug button.new{border-style:dashed;color:var(--acc)}.chips{display:flex;flex-wrap:wrap;gap:6px}.chips button{margin-top:6px;border-color:var(--acc)}
 .target{color:var(--acc);font-weight:700}
 .best{color:var(--ok);font-weight:700}
 .err{color:var(--bad);font-size:14px}
@@ -90,7 +93,23 @@ const Engine = (() => {
   const whole = v => Math.trunc(num(v));
   const squash = s => String(s).split(/\s+/).filter(Boolean).join(' ');
   const trim = (s, chars) => { let a = 0, b = s.length; while (a < b && chars.includes(s[a])) a++; while (b > a && chars.includes(s[b - 1])) b--; return s.slice(a, b); };
-  const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+  // Same key = same lift: capitals, spaces, hyphens and plural s don't matter
+  const key = name => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').split(' ').filter(Boolean)
+    .map(w => w.length > 2 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w).join('') || name.toLowerCase();
+  const same = (a, b) => key(a) === key(b);
+  const mergeExercise = (db, gone, keep) => {
+    for (const l of db.lift) if (l.exercise_id === gone.id) l.exercise_id = keep.id;
+    keep.start_max = keep.start_max ?? gone.start_max;
+    if (gone.added) keep.added = 1;
+    db.exercise = db.exercise.filter(x => x.id !== gone.id);
+  };
+  const mergeDuplicates = db => {
+    const seen = new Map();
+    for (const e of [...db.exercise].sort((a, b) => a.name.length - b.name.length || a.id - b.id)) {
+      const k = key(e.name);
+      if (seen.has(k)) mergeExercise(db, e, seen.get(k)); else seen.set(k, e);
+    }
+  };
   const by = (...keys) => (a, b) => { for (const k of keys) { const r = k(a, b); if (r) return r; } return 0; };
   const cmp = (x, y) => x < y ? -1 : x > y ? 1 : 0;
   const newest = by((a, b) => cmp(b.date, a.date), (a, b) => b.id - a.id);
@@ -118,6 +137,7 @@ const Engine = (() => {
   // ---------- one request against the data, same paths and answers as the server ----------
   function run(db, method, path, b, today) {
     b = b || {};
+    mergeDuplicates(db);
     const parts = path.split('/').filter(Boolean), [p0, , sub = ''] = parts, id = +parts[1];
     const get = (t, i) => db[t].find(r => r.id === i);
     const liftsOf = (sid, ex) => db.lift.filter(l => l.session_id === sid && (ex == null || l.exercise_id === ex)).sort((a, c) => a.id - c.id);
@@ -127,16 +147,19 @@ const Engine = (() => {
     const exerciseId = name => {
       name = trim(squash(name), ' -:');
       if (!name) fail('Exercise name missing');
-      return (db.exercise.find(e => same(e.name, name)) || add(db.exercise, {name, start_max: null})).id;
+      return (db.exercise.find(e => same(e.name, name)) || add(db.exercise, {name, start_max: null, added: 0})).id;
     };
-    const bestMax = (ex, except) => {
-      let best = null;
+    // Average of the last 5 sessions' estimates (best set of each); the starting max counts as one until there are 5.
+    const predictedMax = (ex, except) => {
+      const best = new Map();
       for (const l of db.lift) if (l.exercise_id === ex && l.session_id !== except) {
         const e = e1rm(l.weight, l.reps);
-        if (e && (best == null || e > best)) best = e;
+        if (e) best.set(l.session_id, Math.max(e, best.get(l.session_id) || 0));
       }
+      const est = db.session.filter(s => best.has(s.id)).sort(newest).slice(0, 5).map(s => best.get(s.id));
       const start = get('exercise', ex)?.start_max;
-      return start ? Math.max(best || 0, start) : best;
+      if (start && est.length < 5) est.push(start);
+      return est.length ? est.reduce((a, e) => a + e, 0) / est.length : null;
     };
     const lastTime = (ex, except) => {
       const ids = new Set(db.lift.filter(l => l.exercise_id === ex).map(l => l.session_id));
@@ -157,14 +180,16 @@ const Engine = (() => {
       for (const it of plan) { const ex = exerciseId(it.name); planned.set(ex, [...(planned.get(ex) || []), ...it.blocks]); }
       for (const l of liftsOf(sid)) logged.set(l.exercise_id, [...(logged.get(l.exercise_id) || []), {id: l.id, weight: l.weight, reps: l.reps, e1rm: e1rm(l.weight, l.reps)}]);
       const exercises = [...new Set([...planned.keys(), ...logged.keys()])].map(ex => {
-        const max = bestMax(ex, sid), last = lastTime(ex, sid), now = bestMax(ex), targets = [];
+        const max = predictedMax(ex, sid), last = lastTime(ex, sid), now = predictedMax(ex), targets = [];
         for (const k of planned.get(ex) || []) {
           let kg = k.kg;
           if (k.pct != null && max) kg = roundTo(max * k.pct / 100, step);
-          else if (kg == null && k.pct == null && last) kg = Math.max(...last.sets.map(x => x.weight));
-          for (let i = 0; i < k.sets; i++) targets.push({reps: k.reps, pct: k.pct, kg});
+          const auto = kg == null && k.pct == null; // only reps planned: predict the weight for them
+          if (auto && max && NSCA[k.reps]) kg = roundTo(max * NSCA[k.reps], step);
+          else if (auto && last) kg = Math.max(...last.sets.map(x => x.weight));
+          for (let i = 0; i < k.sets; i++) targets.push({reps: k.reps, pct: k.pct, kg, auto});
         }
-        return {exercise_id: ex, name: get('exercise', ex).name, max, new_max: now && (!max || now > max + .01) ? now : null, targets, logged: logged.get(ex) || [], last};
+        return {exercise_id: ex, name: get('exercise', ex).name, max, new_max: now && logged.has(ex) && (!max || Math.abs(now - max) > .01) ? now : null, targets, logged: logged.get(ex) || [], last};
       });
       return {id: sid, date: s.date, finished: !!s.finished, day_id: s.day_id, label, exercises, round: step};
     };
@@ -343,27 +368,40 @@ const Engine = (() => {
       if (method === 'DELETE') db.lift = db.lift.filter(x => x.id !== id);
       return sessionView(l.session_id);
     }
-    if (p0 === 'exercises') return [...db.exercise].sort((a, c) => cmp(a.name.toLowerCase(), c.name.toLowerCase())).map(e => {
-      const ids = new Set(db.lift.filter(l => l.exercise_id === e.id).map(l => l.session_id));
-      return {id: e.id, name: e.name, max: bestMax(e.id), last: db.session.reduce((m, s) => ids.has(s.id) && (!m || s.date > m) ? s.date : m, null)};
-    });
+    if (p0 === 'exercises' && method === 'POST') { // add to the library, or find the one already there
+      const e = get('exercise', exerciseId(b.name || ''));
+      e.added = 1;
+      return {id: e.id, name: e.name, max: predictedMax(e.id), last: lastTime(e.id)};
+    }
+    if (p0 === 'exercises') {
+      const planned = new Set(db.day.flatMap(d => parsePlan(d.plan).items.map(i => key(i.name))));
+      return [...db.exercise].sort((a, c) => cmp(a.name.toLowerCase(), c.name.toLowerCase())).map(e => {
+        const ids = new Set(db.lift.filter(l => l.exercise_id === e.id).map(l => l.session_id));
+        const last = db.session.reduce((m, s) => ids.has(s.id) && (!m || s.date > m) ? s.date : m, null);
+        return last || e.start_max || e.added || planned.has(key(e.name)) ? {id: e.id, name: e.name, max: predictedMax(e.id), last} : null;
+      }).filter(Boolean);
+    }
     if (p0 === 'exercise') {
       let e = get('exercise', id);
       if (!e) return null;
+      if (method === 'DELETE') {
+        if (db.lift.some(l => l.exercise_id === id)) fail("This exercise has logged sets, so it can't be removed");
+        db.exercise = db.exercise.filter(x => x.id !== id);
+        return {ok: true};
+      }
       if (method === 'PUT') {
         const name = squash(b.name || '');
         if (name) {
           const other = db.exercise.find(x => x.id !== id && same(x.name, name));
           if (other) {
-            for (const l of db.lift) if (l.exercise_id === id) l.exercise_id = other.id;
-            db.exercise = db.exercise.filter(x => x.id !== id);
+            mergeExercise(db, e, other);
             e = other;
           } else e.name = name;
         }
         if ('start_max' in b) e.start_max = b.start_max == null || b.start_max === '' ? null : num(b.start_max);
       }
       const ids = new Set(db.lift.filter(l => l.exercise_id === e.id).map(l => l.session_id));
-      return {id: e.id, name: e.name, start_max: e.start_max, max: bestMax(e.id), sessions: db.session.filter(s => ids.has(s.id)).sort(newest).map(s => {
+      return {id: e.id, name: e.name, start_max: e.start_max, max: predictedMax(e.id), sessions: db.session.filter(s => ids.has(s.id)).sort(newest).map(s => {
         const sets = liftsOf(s.id, e.id).map(l => ({weight: l.weight, reps: l.reps, e1rm: e1rm(l.weight, l.reps)}));
         return {date: s.date, sets, best: Math.max(0, ...sets.map(x => x.e1rm || 0)) || null};
       })};
@@ -372,7 +410,8 @@ const Engine = (() => {
       const pv = parsePlan(b.plan || '');
       for (const it of pv.items) {
         const e = db.exercise.find(x => same(x.name, it.name));
-        it.max = e ? bestMax(e.id) : null;
+        it.max = e ? predictedMax(e.id) : null;
+        it.last = e ? lastTime(e.id) : null;
         for (const k of it.blocks) k.target = it.max && k.pct != null ? roundTo(it.max * k.pct / 100, db.setting.round) : k.kg;
       }
       return pv;
@@ -391,7 +430,7 @@ const Engine = (() => {
     const wd = low => v => int(v) >= low && v <= 6 ? v : bad();
     const ref = t => v => out[t].some(r => r.id === v) ? v : bad();
     const shape = {
-      exercise: {name: text, start_max: opt(real)}, program: {name: text, active: flag, start: day},
+      exercise: {name: text, start_max: opt(real), added: flag}, program: {name: text, active: flag, start: day},
       week: {program_id: ref('program'), num: pos}, day: {week_id: ref('week'), num: pos, name: text, plan: text, weekday: opt(wd(0)), moved: opt(wd(-1))},
       session: {day_id: opt(ref('day')), date: day, finished: flag},
       lift: {session_id: ref('session'), exercise_id: ref('exercise'), weight: real, reps: pos}};
@@ -544,11 +583,35 @@ async function useWeek(pid, num, mon){ await api('PUT', 'program/' + pid, {start
 async function startDay(id){ const s = await api('POST', `day/${id}/start`); location.hash = '#/s/' + s.id; }
 async function freeSession(){ const s = await api('POST', 'sessions', {}); location.hash = '#/s/' + s.id; }
 
+// ---------- Exercise library ----------
+let LIB = [], SUG = [];
+const loadLib = async () => { LIB = await api('GET', 'exercises'); };
+// Same rule as the server: capitals, spaces, hyphens and plural s don't matter
+const nameKey = n => n.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').split(' ').filter(Boolean)
+  .map(w => w.length > 2 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w).join('') || n.toLowerCase();
+const words = t => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+// Every typed word must appear, in any order; or the whole text ignoring spaces ("pullup" finds Pull-ups)
+const nameFits = (name, q) => words(q).split(' ').every(w => words(name).includes(w.length > 2 ? w.replace(/s$/, '') : w)) || nameKey(name).includes(nameKey(q));
+function findLib(q, max){
+  if (!words(q)) return [];
+  const first = e => words(e.name).startsWith(words(q)) ? 0 : 1;
+  return LIB.filter(e => nameFits(e.name, q)).sort((a, b) => first(a) - first(b) || (b.last || '').localeCompare(a.last || '')).slice(0, max);
+}
+const inLib = q => LIB.find(e => nameKey(e.name) === nameKey(q));
+
 // ---------- Session ----------
 let S = null;
+const CHART = [0, 1, .95, .93, .9, .87, .85, .83, .8, .77, .75, .7, .67, .66, .655, .65]; // share of max for N reps, same as the server
+const predict = (e, reps) => e.max && CHART[reps] ? Math.round(Math.round(e.max * CHART[reps] / S.round) * S.round * 100) / 100 : null;
+// Reps changed on a set with no planned weight: follow with the predicted kg, unless a weight was typed
+function repsChanged(ei, i){
+  const w = $(`#w${ei}_${i}`), kgs = predict(S.exercises[ei], parseInt($(`#r${ei}_${i}`).value));
+  if (!w.dataset.typed && kgs != null) w.value = kgs;
+}
 async function session(id){
   tab('train');
   S = await api('GET', 'session/' + id);
+  await loadLib();
   drawSession();
 }
 function drawSession(){
@@ -564,23 +627,26 @@ function drawSession(){
           <div class="mut">${t ? tgt : ''}</div><button class="ghost" onclick="delLift(${l.id})" aria-label="Undo set">✕</button></div>`;
       } else {
         const prevL = e.logged[e.logged.length - 1];
-        const w = t && t.kg != null ? t.kg : (prevL ? prevL.weight : (e.last ? e.last.sets[0].weight : ''));
-        const r = t ? t.reps : (prevL ? prevL.reps : '');
+        const r = t ? t.reps : (prevL ? prevL.reps : (e.last ? e.last.sets[0].reps : ''));
+        const guess = t ? null : predict(e, r);
+        const w = t && t.kg != null ? t.kg : (prevL ? prevL.weight : guess ?? (e.last ? e.last.sets[0].weight : ''));
+        const follows = !t || t.auto, predicted = e.max && CHART[r] && (t ? t.auto : !prevL);
         sets += `<div class="set"><div class="n">${i+1}</div>
-          <div><input inputmode="decimal" id="w${ei}_${i}" value="${w}"><div class="lab">kg</div></div>
-          <div><input inputmode="numeric" id="r${ei}_${i}" value="${r}"><div class="lab">reps${t && t.pct != null ? ' · ' + t.pct + '%' : ''}</div></div>
+          <div><input inputmode="decimal" id="w${ei}_${i}" value="${w}" oninput="this.dataset.typed=1"><div class="lab">kg${predicted ? ' · predicted' : ''}</div></div>
+          <div><input inputmode="numeric" id="r${ei}_${i}" value="${r}" ${follows ? `oninput="repsChanged(${ei},${i})"` : ''}><div class="lab">reps${t && t.pct != null ? ' · ' + t.pct + '%' : ''}</div></div>
           <button class="ok" onclick="logSet(${ei},${i})" aria-label="Log set">✓</button></div>`;
       }
     }
-    const last = e.last ? `Last time ${fmtDate(e.last.date)}: ${e.last.sets.map(s => `${kg(s.weight).replace(' kg','')}×${s.reps}`).join(', ')}` : 'First time logging this';
+    const last = e.last ? `<div class="prev"><span class="mut">Previous session · ${fmtDate(e.last.date)}</span><div>${e.last.sets.map(s => `<span>${kg(s.weight).replace(' kg','')} × ${s.reps}</span>`).join('')}</div></div>` : '<div class="mut">First time logging this</div>';
     html += `<div class="card ex"><div class="row"><h3 class="grow">${esc(e.name)}</h3>
       <span class="mut">max ${e.max ? mx(e.max) : 'not set yet'}</span></div>
-      ${e.new_max ? `<div class="best">New best estimate: ${mx(e.new_max)}</div>` : ''}
-      <div class="mut">${last}</div>${!e.max && e.targets.some(t=>t.pct!=null) ? '<div class="err">No max yet: log your working sets today and it will be worked out from them.</div>' : ''}
+      ${e.new_max ? `<div class="${!e.max || e.new_max > e.max ? 'best' : 'mut'}">Predicted max after this session: ${mx(e.new_max)}</div>` : ''}
+      ${last}${!e.max && e.targets.some(t=>t.pct!=null) ? '<div class="err">No max yet: log your working sets today and it will be worked out from them.</div>' : ''}
       ${sets}<button class="small ghost" onclick="S.exercises[${ei}]._extra=(S.exercises[${ei}]._extra||0)+1;drawSession()">+ add set</button></div>`;
   });
-  html += `<div class="card"><div class="row"><input id="newEx" placeholder="Add an exercise" class="grow">
-    <button class="small" onclick="addEx()">Add</button></div></div>`;
+  html += `<div class="card" id="addCard"><b>Add an exercise</b>
+    <input id="newEx" style="margin-top:8px" placeholder="Type a name, e.g. Back Squat" aria-label="Add an exercise" autocomplete="off" autocorrect="off" enterkeyhint="done"
+      oninput="suggestEx()" onfocus="openAdd()" onkeydown="if(event.key==='Enter')enterEx()"><div class="sug" id="sug"></div></div>`;
   html += S.finished ? `<button onclick="setFinished(false)">Reopen session</button>`
     : `<button class="acc" style="width:100%" onclick="setFinished(true)">Finish session</button>`;
   html += `<p><button class="ghost" onclick="delSession()">Delete this session</button></p>`;
@@ -591,18 +657,42 @@ async function logSet(ei, i){
   const w = parseFloat($(`#w${ei}_${i}`).value.replace(',', '.')), r = parseInt($(`#r${ei}_${i}`).value);
   if (isNaN(w) || isNaN(r) || r < 1) return toast('Enter weight and reps');
   const extra = e._extra || 0;
-  const body = e._new ? {name: e.name, weight: w, reps: r} : {exercise_id: e.exercise_id, weight: w, reps: r};
-  S = await api('POST', `session/${S.id}/lift`, body);
-  const ne = S.exercises.find(x => e._new ? x.name.toLowerCase() === e.name.toLowerCase() : x.exercise_id === e.exercise_id);
-  if (ne && i >= e.targets.length && extra) ne._extra = Math.max(0, extra - 1);
-  drawSession();
+  const next = await api('POST', `session/${S.id}/lift`, {exercise_id: e.exercise_id, weight: w, reps: r});
+  if (i >= e.targets.length) e._extra = Math.max(0, extra - 1);
+  updateSession(next);
 }
-async function delLift(id){ S = await api('DELETE', 'lift/' + id); drawSession(); }
-async function addEx(){
-  const name = $('#newEx').value.trim(); if (!name) return;
-  const pv = await api('POST', 'preview', {plan: name + ' 1x1'});
-  S.exercises.push({exercise_id: null, name, targets: [], logged: [], max: pv.items[0] ? pv.items[0].max : null, last: null, _extra: 1, _new: true});
+// Fresh data from storage, keeping the empty sets and exercises added on screen but not logged yet
+function updateSession(next){
+  for (const old of S.exercises) {
+    const e = next.exercises.find(x => x.exercise_id === old.exercise_id);
+    if (e) e._extra = old._extra;
+    else if (old._added) next.exercises.push({...old, logged: [], new_max: null, _extra: Math.max(1, old._extra || 0)});
+  }
+  S = next; drawSession();
+}
+async function delLift(id){ updateSession(await api('DELETE', 'lift/' + id)); }
+function openAdd(){ // room for the list above the phone's keyboard
+  $('#addCard').style.minHeight = '75vh';
+  setTimeout(() => $('#addCard') && $('#addCard').scrollIntoView({block: 'start'}), 250);
+}
+function suggestEx(){
+  const q = $('#newEx').value.trim();
+  SUG = findLib(q, 6);
+  $('#sug').innerHTML = SUG.map((e, i) => `<button onclick="addEx(SUG[${i}].name)"><span>${esc(e.name)}</span><span class="mut">${S.exercises.some(x => x.exercise_id === e.id) ? 'in this session' : e.last ? 'last ' + fmtDate(e.last) : ''}</span></button>`).join('') +
+    (words(q) && !inLib(q) ? `<button class="new" onclick="addEx($('#newEx').value)">+ Add “${esc(q)}” as a new exercise</button>` : '');
+}
+function enterEx(){ // Enter never creates a near-double: with suggestions showing, one must be tapped
+  const q = $('#newEx').value.trim(), known = inLib(q);
+  if (known) addEx(known.name); else if (words(q) && !SUG.length) addEx(q); else if (SUG.length) toast('Tap one from the list');
+}
+async function addEx(name){
+  const known = inLib(name), e = await api('POST', 'exercises', {name});
+  if (!known) { await loadLib(); toast('Added to your library'); }
+  let at = S.exercises.findIndex(x => x.exercise_id === e.id);
+  if (at < 0) at = S.exercises.push({exercise_id: e.id, name: e.name, targets: [], logged: [], max: e.max, last: e.last, _extra: 1, _added: true}) - 1;
+  else if (S.exercises[at].logged.length >= S.exercises[at].targets.length && !S.exercises[at]._extra) S.exercises[at]._extra = 1;
   drawSession();
+  document.querySelectorAll('.card.ex')[at].scrollIntoView({block: 'center'});
 }
 async function setFinished(f){
   if (f && S.exercises.some(e => e.logged.length < e.targets.length) && !confirm('Some planned sets are not logged. Finish anyway?')) return;
@@ -634,6 +724,7 @@ let P = null, saveT = {};
 async function program(id){
   tab('program');
   P = await api('GET', 'program/' + id);
+  await loadLib();
   let html = `<div class="row"><input id="pname" value="${esc(P.name)}" class="grow" onchange="api('PUT','program/${P.id}',{name:this.value})"></div>
     <p class="row">${P.active ? '<span class="tag acc">Active program</span>' : `<button class="small" onclick="api('PUT','program/${P.id}',{active:true}).then(()=>program(${P.id}))">Make active</button>`}
     <span class="grow"></span><button class="small ghost" onclick="delProgram()">Delete program</button></p>
@@ -647,7 +738,8 @@ async function program(id){
         oninput="queueSave(${d.id})" id="dn${d.id}"><button class="small ghost" onclick="delDay(${d.id})" aria-label="Delete day">✕</button></div>
         <div class="row" style="margin:8px 0"><select aria-label="Weekday for day ${d.num}" onchange="setWeekday(${d.id},this.value)">${dayOptions(d.weekday, 'Any day')}</select>
         <span class="mut">${d.moved == null ? '' : 'this week only: ' + (d.moved < 0 ? 'any day' : WD[d.moved])}</span></div>
-        <textarea id="dp${d.id}" placeholder="Back Squat 4x4 @80%" oninput="queueSave(${d.id})">${esc(d.plan)}</textarea>
+        <textarea id="dp${d.id}" placeholder="Back Squat 4x4 @80%" oninput="queueSave(${d.id});suggestPlan(${d.id})">${esc(d.plan)}</textarea>
+        <div class="sug chips" id="ps${d.id}"></div>
         <div class="pv" id="pv${d.id}"></div></div>`;
     }
     html += `<button class="small" onclick="addDay(${w.id})">+ Day in week ${w.num}</button>`;
@@ -660,6 +752,23 @@ async function setWeekday(id, v){ await api('PUT', 'day/' + id, {weekday: +v < 0
 async function setStart(v){ if (!v) return; await flushSaves(); await api('PUT', 'program/' + P.id, {start: v}); program(P.id); }
 async function flushSaves(){ // keep text typed in the last moment when the page redraws
   for (const id in saveT) { clearTimeout(saveT[id]); delete saveT[id]; if ($('#dp' + id)) await api('PUT', 'day/' + id, {plan: $('#dp' + id).value, name: $('#dn' + id).value}); }
+}
+// While writing a plan line, offer names already in the library
+function planLine(id){
+  const el = $('#dp' + id), at = el.selectionStart, from = el.value.lastIndexOf('\n', at - 1) + 1, end = el.value.indexOf('\n', at);
+  const line = el.value.slice(from, end < 0 ? undefined : end);
+  return {el, from, name: line.replace(/\s*\d+\s*(?:[x×*].*)?$/i, '')};
+}
+function suggestPlan(id){
+  const {name} = planLine(id), box = $('#ps' + id);
+  SUG = words(name).length > 1 && !LIB.some(e => e.name === name.trim()) ? findLib(name, 4) : [];
+  box.innerHTML = SUG.map((e, i) => `<button class="small" style="width:auto" onpointerdown="event.preventDefault()" onclick="pickPlan(${id},${i})">${esc(e.name)}</button>`).join('');
+}
+function pickPlan(id, i){
+  const {el, from, name} = planLine(id), rest = el.value.slice(from + name.length), put = SUG[i].name + (/^\s/.test(rest) && !rest.startsWith('\n') ? '' : ' ');
+  el.value = el.value.slice(0, from) + put + rest;
+  el.focus(); el.setSelectionRange(from + put.length, from + put.length);
+  $('#ps' + id).innerHTML = ''; queueSave(id);
 }
 function queueSave(id){
   clearTimeout(saveT[id]);
@@ -690,19 +799,20 @@ async function delProgram(){ if (confirm('Delete this program? Your logged sessi
 // ---------- History ----------
 async function history(){
   tab('history');
-  const ex = await api('GET', 'exercises');
-  app.innerHTML = `<h1>History</h1>` + (ex.length ? `<input type="search" id="exq" placeholder="Search an exercise" aria-label="Search an exercise" autocomplete="off" style="margin-bottom:8px" oninput="filterEx()">
-    <p class="mut" id="exnone" hidden>No exercise matches.</p>` + ex.map(e => `<div class="day" data-ex="${esc(e.name.toLowerCase())}" onclick="location.hash='#/h/${e.id}'">
-    <div><b>${esc(e.name)}</b><div class="mut">${e.last ? 'last ' + fmtDate(e.last) : 'not done yet'}</div></div>
-    <span class="tag">${e.max ? 'max ' + mx(e.max) : '–'}</span></div>`).join('') : '<p class="mut">Nothing logged yet.</p>') +
+  await loadLib();
+  const ex = LIB;
+  app.innerHTML = `<h1>History</h1>` + `<input type="search" id="exq" placeholder="Search or add an exercise" aria-label="Search or add an exercise" autocomplete="off" style="margin-bottom:8px" oninput="filterEx()">
+    <div class="sug" id="exnew"></div>` + ex.map(e => `<div class="day" data-ex="${esc(e.name)}" onclick="location.hash='#/h/${e.id}'">
+<b>${esc(e.name)}</b><span class="mut" aria-hidden="true">›</span></div>`).join('') +
     `<p><button class="ghost" onclick="location.hash='#/settings'">Settings</button></p>`;
 }
-function filterEx(){ // every typed word must appear, in any order; hyphens don't matter
-  const norm = t => t.toLowerCase().replace(/[-\s]+/g, ' ').trim(), words = norm($('#exq').value).split(' ');
-  let n = 0;
-  document.querySelectorAll('[data-ex]').forEach(el => { const ok = words.every(w => norm(el.dataset.ex).includes(w)); el.style.display = ok ? '' : 'none'; n += ok; });
-  $('#exnone').hidden = n > 0;
+function filterEx(){
+  const q = $('#exq').value.trim();
+  document.querySelectorAll('[data-ex]').forEach(el => { el.style.display = !words(q) || nameFits(el.dataset.ex, q) ? '' : 'none'; });
+  $('#exnew').innerHTML = words(q) && !inLib(q) ? `<button class="new" onclick="libAdd()">+ Add “${esc(q)}” to your library</button>` : '';
 }
+async function libAdd(){ await api('POST', 'exercises', {name: $('#exq').value}); toast('Added to your library'); history(); }
+async function libRemove(id){ if (!confirm('Remove this exercise from your library?')) return; await api('DELETE', 'exercise/' + id); location.hash = '#/history'; }
 async function exercise(id){
   tab('history');
   const e = await api('GET', 'exercise/' + id);
@@ -711,22 +821,22 @@ async function exercise(id){
   if (pts.length > 1) {
     const W = 600, H = 180, pad = 30, lo = Math.min(...pts.map(p => p.v)) * .95, hi = Math.max(...pts.map(p => p.v)) * 1.02;
     const x = i => pad + i * (W - pad * 2) / (pts.length - 1), y = v => H - pad - (v - lo) / (hi - lo || 1) * (H - pad * 2);
-    chart = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Estimated max over time">
+    chart = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Estimated max of each session over time">
       <polyline fill="none" stroke="#ff5a1f" stroke-width="3" points="${pts.map((p, i) => x(i) + ',' + y(p.v)).join(' ')}"/>
       ${pts.map((p, i) => `<circle cx="${x(i)}" cy="${y(p.v)}" r="4" fill="#ff5a1f"/>`).join('')}
       <text x="${pad}" y="${H - 8}">${fmtDate(pts[0].d)}</text><text x="${W - pad}" y="${H - 8}" text-anchor="end">${fmtDate(pts[pts.length - 1].d)}</text>
       <text x="4" y="${y(hi) + 4}">${Math.round(hi)}</text><text x="4" y="${y(lo) + 4}">${Math.round(lo)}</text></svg>`;
   }
   app.innerHTML = `<p><a href="#/history" style="color:var(--mut)">← History</a></p><h1>${esc(e.name)}</h1>
-    <div class="card"><div class="row"><div class="grow"><div class="mut">Estimated max</div><div style="font-size:30px;font-weight:800">${mx(e.max)}</div></div></div>
-    <div class="mut" style="margin-top:8px">From your best set of 15 reps or fewer (NSCA chart). Percentages use this.</div>${chart}</div>
+    <div class="card"><div class="row"><div class="grow"><div class="mut">Predicted max</div><div style="font-size:30px;font-weight:800">${mx(e.max)}</div></div></div>
+    <div class="mut" style="margin-top:8px">Average of your last 5 sessions, using the best set of each (15 reps or fewer, NSCA chart). Percentages use this. The graph and list show each session's own estimate.</div>${chart}</div>
     <table>${e.sessions.map(s => `<tr><td>${fmtDate(s.date)}</td><td>${s.sets.map(x => `${kg(x.weight).replace(' kg','')}×${x.reps}`).join(', ')}</td>
       <td class="mut">${s.best ? mx(s.best) : ''}</td></tr>`).join('')}</table>
     <h2>Options</h2>
-    <div class="card"><div class="mut">Starting max (optional, e.g. from TrainHeroic). Used until your logged sets beat it.</div>
+    <div class="card"><div class="mut">Starting max (optional, e.g. from TrainHeroic). Counts as one of the 5 sessions until you have logged 5.</div>
       <div class="row"><input id="sm" inputmode="decimal" value="${e.start_max ?? ''}" placeholder="kg"><button class="small" onclick="saveEx(${e.id},{start_max:$('#sm').value})">Save</button></div></div>
     <div class="card"><div class="mut">Rename. Use an existing name to merge two lifts that are really the same.</div>
-      <div class="row"><input id="rn" value="${esc(e.name)}"><button class="small" onclick="saveEx(${e.id},{name:$('#rn').value})">Save</button></div></div>`;
+      <div class="row"><input id="rn" value="${esc(e.name)}"><button class="small" onclick="saveEx(${e.id},{name:$('#rn').value})">Save</button></div></div>${e.sessions.length ? '' : `<p><button class="ghost" onclick="libRemove(${e.id})">Remove from library</button></p>`}`;
 }
 async function saveEx(id, body){ const e = await api('PUT', 'exercise/' + id, body); toast('Saved'); location.hash = '#/h/' + e.id; exercise(e.id); }
 // ---------- Storage on this phone ----------
